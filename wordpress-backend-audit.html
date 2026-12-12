@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>De Bethune — WordPress backend audit</title>
+<style>
+  @page {
+    size: A4;
+    margin: 16mm 15mm 18mm;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    color: #1c1917;
+    font-family: "Avenir Next", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 10.5pt;
+    line-height: 1.45;
+  }
+  .cover {
+    break-after: page;
+    min-height: 250mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 18mm 4mm 12mm;
+  }
+  .cover .kicker {
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    font-size: 9pt;
+    margin: 0 0 14mm;
+  }
+  .cover h1 {
+    font-family: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+    font-weight: 500;
+    font-size: 34pt;
+    line-height: 1.05;
+    margin: 0 0 8mm;
+    max-width: 140mm;
+  }
+  .cover p {
+    margin: 0;
+    max-width: 130mm;
+    color: #44403c;
+  }
+  .cover .meta {
+    margin-top: 16mm;
+    border-top: 0.4pt solid #1c1917;
+    padding-top: 4mm;
+    font-size: 9.5pt;
+  }
+  h2 {
+    font-family: "Iowan Old Style", Palatino, Georgia, serif;
+    font-weight: 500;
+    font-size: 18pt;
+    line-height: 1.15;
+    margin: 0 0 4mm;
+    break-before: page;
+    break-after: avoid;
+  }
+  h3 {
+    font-family: "Iowan Old Style", Palatino, Georgia, serif;
+    font-weight: 500;
+    font-size: 13pt;
+    line-height: 1.2;
+    margin: 7mm 0 2mm;
+    break-after: avoid;
+  }
+  p { margin: 0 0 3mm; }
+  ul {
+    margin: 0 0 3.5mm;
+    padding-left: 4.5mm;
+  }
+  li { margin: 0 0 1.4mm; }
+  li.sub { margin-left: 4mm; }
+  a { color: inherit; text-decoration: none; }
+  code {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: 0.86em;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 2mm 0 5mm;
+    font-size: 9pt;
+    line-height: 1.35;
+    break-inside: auto;
+  }
+  thead { display: table-header-group; }
+  th, td {
+    text-align: left;
+    vertical-align: top;
+    padding: 1.6mm 2mm;
+    border-bottom: 0.3pt solid #d6d3d1;
+  }
+  th {
+    font-size: 8pt;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    border-bottom: 0.6pt solid #1c1917;
+    font-weight: 600;
+  }
+  tr { break-inside: avoid; }
+</style>
+</head>
+<body>
+<section class="cover">
+  <p class="kicker">De Bethune</p>
+  <h1>WordPress backend audit</h1>
+  <p>What the current site depends on, before a rebuild or a move off the theme. Notes from the live site and the plugin list, 9 December 2026.</p>
+  <p class="meta">debethune.ch · WordPress 7.1.5 · PHP 8.4 · theme debethune 1.3.43 · wp-admin in /wp/</p>
+</section>
+<p>Notes on the existing WordPress backend. The goal is to understand what the current site depends on before any rebuild or migration.</p>
+<p>Site: <a href="https://www.debethune.ch/">debethune.ch</a>. A single WordPress site, not a Multisite network. WordPress 7.1.5 on PHP 8.4. Core and wp-admin are in the <code>/wp/</code> directory. Theme <code>debethune</code>, asset version 1.3.43. The public language is English (<code>en-GB</code>) only.</p>
+<p>Status: in progress. Versions and active/inactive state are filled in when they are known.</p>
+<h2>Content model</h2>
+<h3>Posts, edited in Gutenberg</h3>
+<ul>
+<li><strong>What was confirmed:</strong> The built-in <strong>Posts</strong> type is in use, and posts are written in the block editor (Gutenberg), not the Classic Editor.</li>
+<li><strong>What Gutenberg is:</strong> Part of WordPress core since 5.0. It is the visual editor, not a plugin, unless the separate Gutenberg plugin is also installed (that plugin only ships newer editor features ahead of core).</li>
+<li><strong>How the content is stored:</strong> The body lives in <code>post_content</code> as HTML mixed with block comments, for example <code>&lt;!-- wp:paragraph --&gt;</code>. Core fields around that are the usual ones: title, slug, excerpt, featured image, publish date, author, categories, and tags. Synced patterns (reusable blocks) are a separate post type, <code>wp_block</code>.</li>
+<li><strong>Where this shows on the public site:</strong> The <a href="https://www.debethune.ch/journal/">Journal</a> is the built-in <code>post</code> type. A Journal article such as <code>/journal/db25-digitale/</code> renders as <code>single-post</code> on the theme <code>debethune</code>. The public site also has a separate <code>press</code> post type (<code>/press/</code>, <code>single-press</code>) and a <code>press-type</code> taxonomy (<code>/press-type/collaboration/</code>). Those are not the Journal posts.</li>
+<li><strong>Why it matters for this audit:</strong> The article body is freeform blocks, so the design system is whatever blocks editors actually insert. The next thing to record from an open post is the block list in the editor (core blocks only, or blocks from a plugin), plus featured image, excerpt, and any taxonomy sidebar.</li>
+<li><strong>Rebuild note:</strong> A new CMS can keep the rendered HTML, or parse the blocks into structured fields. Custom blocks and synced patterns do not survive a move unless they are mapped. Categories, tags, and any <code>press-type</code> terms are separate from the body and need their own fields.</li>
+</ul>
+<h3>Pages, built with Gutenberg blocks</h3>
+<ul>
+<li><strong>What was confirmed:</strong> Pages are laid out in the block editor. The page is the design, not a fixed template with a single blob of copy.</li>
+<li><strong>What the public pages are made of:</strong> Core blocks. The homepage, Contact, and Our vision are groups, columns, covers, media-and-text, images, headings, paragraphs, buttons, quotes, spacers, and video. Gravity Forms on Contact sits inside that block layout. Retailers also includes a theme block, <code>acf/lounges-map</code>, documented under Shop Lounge.</li>
+<li><strong>Theme:</strong> <code>debethune</code>, using the default page template. The homepage is page ID 14. Contact is page ID 10. Collections (<code>/collections/</code>) has almost no block content in the HTML, so that page is mostly a theme template with a thin block shell.</li>
+<li><strong>Published English pages</strong> (from the Yoast page sitemap): Home, Warranty, Terms and conditions, Legal notice, Chores, Privacy policy, Aesthetic philosophy, Technical innovations, Collections, Heritage, Historical catalog, Maestriart, Retailers, Dream Watch 5, Our vision, Contact.</li>
+<li><strong>Why it matters for this audit:</strong> A rebuild has to account for composed layouts, not just titles and rich text. The useful next pass on an open page is the block outline in the editor: which of these core blocks are real content, and whether any are synced patterns (<code>wp_block</code>) or custom blocks registered by the theme.</li>
+<li><strong>Rebuild note:</strong> These layouts can be recreated as structured sections, or the rendered HTML can be carried over. Synced patterns and theme-registered blocks need their own mapping. Template-driven pages such as Collections are a separate piece of the theme, not something the block content contains.</li>
+</ul>
+<h3>French content, not on the live site</h3>
+<ul>
+<li><strong>What was confirmed in wp-admin:</strong> Some content is in French.</li>
+<li><strong>What the live site does:</strong> The public site is British English. <code>&lt;html lang=&quot;en-GB&quot;&gt;</code>. The language switcher in the header and the footer only offers <strong>EN</strong>. There is no French URL in the homepage HTML, and <code>/fr/</code> resolves to the English homepage. The Yoast page sitemap lists the English URLs only.</li>
+<li><strong>French records that are published in WordPress but not routed:</strong> A parallel set of pages has no Polylang language, including Notre histoire (<code>/notre-histoire/</code>), Pièces historiques, Sobriété esthétique, and a French homepage. <code>/notre-histoire/</code> is a 404. Same pattern as the language-less watches and press kits.</li>
+<li><strong>French that does reach the live site:</strong> Press kits attach French PDFs. The History timeline on Our Vision also prints the French milestone next to the English one. See History and Press.</li>
+<li><strong>How that can both be true:</strong> The site runs <strong>Polylang</strong>. Each translation is its own page or post, tied to a language. The switcher is Polylang’s (<code>polylang-item</code>, <code>lang-item</code>). English is language term 17. If a French page is draft, private, or not published as a French translation, Polylang will not put it on the public site, and the switcher will not offer FR.</li>
+<li><strong>What to check on a French item:</strong> The language in the Polylang metabox, and the status (draft, pending, private, or published). Also <strong>Languages</strong> in wp-admin: whether Français is an active language, and whether any French item is actually published. That distinguishes leftover draft translations from a second public locale.</li>
+<li><strong>Rebuild note:</strong> Do not treat the French records as a live locale unless some of them are published. If they are drafts, they are unused content in the database. The live locale to carry is <code>en-GB</code>. French press PDFs are the exception: they are files on the English Press items, and they are publicly downloadable. See Press.</li>
+</ul>
+<h3>Shop Lounge</h3>
+<ul>
+<li><strong>What was confirmed:</strong> A custom post type in wp-admin named <strong>Shop Lounge</strong>. It is the store and stockist list.</li>
+<li><strong>Where it shows on the public site:</strong> One list, on the Retailers page (<code>/retailers/</code>, page ID 170). There are 28 published locations. The page is a Gutenberg page with a theme block, <code>acf/lounges-map</code> (<code>wp-block-acf-lounges-map</code>), scripted from <code>themes/debethune/dist/blocks/lounges-map/</code>. The block renders every location as a card and a Google Map, with a search box labelled “Search lounge…”. Visitors do not get a page per location. <code>/shop-lounge/</code>, <code>/lounge/</code>, and <code>/shop-lounges/</code> are 404s. The type is absent from the public REST index and from the Yoast sitemap, so it is an admin record the theme queries, not a public post type.</li>
+<li><strong>What each card contains:</strong> The post title is the store name. Several titles repeat (<code>De Bethune Lounge</code>, <code>The Hour Glass</code>, <code>Bucherer 1888</code>), so the address is what distinguishes them. 27 of the 28 have a featured image. The card body is HTML: street address, sometimes an email, usually a phone, sometimes WhatsApp, and either opening hours or “By appointment only”. The same card also has separate map data: a geocoding string (<code>data-address</code>), latitude, and longitude. That geocoding string is not always the same text as the card. Lausanne’s map string is in French (“Suisse”) while the card is in English, which fits a Google geocode result rather than a French translation of the post.</li>
+<li><strong>One list for two kinds of place:</strong> De Bethune’s own showrooms (Geneva, Hong Kong, New York, and others, often “By appointment only”) and third-party retailers (Bucherer, The Hour Glass, Seddiqi, and so on) are the same post type, in one list. Nothing in the markup labels lounge versus stockist. If that distinction exists, it is a field or a sort order in wp-admin, not a separate type.</li>
+<li><strong>What to read off an edit screen:</strong> The field group. Expect a rich-text body (or the main editor) for the card, a featured image, and address / lat / lng fields. Also whether Polylang is enabled for this type, and whether the order on the page is menu order.</li>
+<li><strong>Rebuild note:</strong> This is structured location data, even though the card copy is stored as HTML. A new locator wants name, image, address lines, email, phone, WhatsApp, hours or appointment-only, and coordinates. The Retailers page is the presentation. The 28 records are the content.</li>
+</ul>
+<h3>Watches</h3>
+<ul>
+<li><strong>What was confirmed:</strong> A custom post type, REST slug <code>watch</code>. These are the watch product pages.</li>
+<li><strong>Live catalog:</strong> 224 published watches with Polylang language <code>en</code>. That matches the Yoast watch sitemap. Another 178 published Watch posts have no language set. 161 of those share a title with a live English watch. Their URLs are not product pages: checked examples redirect to <code>/historical-catalog/</code> or return 404. Treat that set as leftover records until an edit screen shows otherwise.</li>
+<li><strong>URL:</strong> <code>/collections/{collection}/{watch}/</code>, for example <code>/collections/db25/db25-digitale/</code>. The template is <code>single-watch</code>. The H1 is the post title (<code>DIGITALE</code>). The collection name comes from the <code>model-collection</code> term (<code>DB25</code>), not from the title.</li>
+<li><strong>What a product page is made of:</strong></li>
+<li class="sub">Featured image, and an ACF field <code>header_over_image</code> (true/false) that lets the header sit over the image.</li>
+<li class="sub">The body is Gutenberg content: headings, paragraphs, columns, media-and-text, lists, galleries, buttons, and <strong>Details</strong> accordions. The spec sheet lives in that content. On DB25 Digitale the accordion is labelled Watch, then Case and Display, with labelled rows such as Material, Diameter, Thickness, Lugs, and Crystal. Those rows are written in the editor. They are richer than the taxonomy terms (lugs and crystal have no taxonomy).</li>
+<li class="sub">Two ACF blocks inside the content: <code>acf/image-slider</code> and <code>acf/similar-watches</code>. Similar watches render as cards linking to other product pages.</li>
+<li><strong>Taxonomies</strong> (catalog facets, also translated by Polylang):</li>
+</ul>
+<table><thead><tr><th>Taxonomy</th><th>What it is</th><th>Notes</th></tr></thead><tbody><tr><td><code>model-collection</code></td><td>Family: DB25, DB28, DB28XS, DB Kind of Two, and others</td><td>About 34 English terms have watches. Archive is <code>/collections/db25/</code>. The menu links to these terms.</td></tr><tr><td><code>watch_type</code></td><td>Current Collection, Heritage, Historical Pieces</td><td>Three terms.</td></tr><tr><td><code>function</code></td><td>Complications: hours, jumping hours, moon phase, GMT, and others</td><td></td></tr><tr><td><code>material</code></td><td>Titanium, rose gold, white gold, platinum, and others</td><td></td></tr><tr><td><code>movement</code></td><td>Manual, automatic, and similar</td><td></td></tr><tr><td><code>diameter</code></td><td>Case size</td><td></td></tr><tr><td><code>thickness</code></td><td>Case height</td><td></td></tr><tr><td><code>watch_year</code></td><td>Year</td><td></td></tr></tbody></table>
+<ul>
+<li><strong>Data quality:</strong> Terms are duplicated. Polylang keeps an English term and an older French or unassigned term for the same value (<code>Or gris</code> linked to <code>White gold</code>, <code>Acier trempé</code> next to <code>Hardened steel</code>). Diameter and thickness are also split by spelling (<code>11.3</code>, <code>11.3mm</code>, <code>11.3 mm</code>). The live filters and the written spec sheet can disagree because they are stored separately.</li>
+<li><strong>Collection index:</strong> <code>/collections/</code> is a Page (ID 5371), not the watch archive. <code>/collections/db25/</code> is the <code>model-collection</code> archive.</li>
+<li><strong>Rebuild note:</strong> Each live watch needs the title, collection, featured image, header flag, the block-built story and spec accordion, the image slider, the similar-watches links, and the eight taxonomies. The 178 language-less posts should be reviewed before they are imported. The spec sheet does not fall out of the taxonomies. Both have to be mapped.</li>
+</ul>
+<h3>Press</h3>
+<ul>
+<li><strong>What was confirmed:</strong> A custom post type, REST slug <code>press</code>. These are press kits, not articles. The Journal (<code>post</code>) is the long-form writing. Press has an empty <code>post_content</code> on all 120 records.</li>
+<li><strong>Live kits:</strong> 71 published items with Polylang language <code>en</code>. That matches the Yoast press sitemap (the archive plus those singles). Another 49 published Press posts have no language. A checked URL, <code>/press/dw5-al-amal-3/</code>, is a 404. Same pattern as the leftover watches.</li>
+<li><strong>URL:</strong> <code>/press/{slug}/</code> on the template <code>single-press</code>. The index is the post type archive <code>/press/</code>, a paginated list of cards (image, date, title). Example: <code>/press/db25vd/</code>, titled “DB25 Digitale”, dated 02/09/2026.</li>
+<li><strong>What a kit contains:</strong></li>
+<li class="sub">Featured image, used as the card thumbnail.</li>
+<li class="sub">A gallery of press images. The single page has a “Download All (.zip)” button (<code>zip-ajax</code>) that packages those images. The zip is built by the theme, not stored as one file.</li>
+<li class="sub">A file list. Labels are written per file, so they vary: “Press Release EN”, “Press Release (ENG)”, “Technical Specs. EN”, “Technical Data (FR)”. On the kits checked, the files are PDFs in English and French: a press release and a technical sheet, both languages. The French PDFs are attachments on the English kit. They are on the live site.</li>
+<li class="sub">A “more press” row of other kits at the bottom.</li>
+<li><strong>Taxonomies:</strong></li>
+</ul>
+<table><thead><tr><th>Taxonomy</th><th>What it is</th><th>Notes</th></tr></thead><tbody><tr><td><code>press-category</code></td><td>Year: 2018 through 2026</td><td>One year on every item. Not translated. 2026 has 5 items.</td></tr><tr><td><code>press-type</code></td><td>Collaboration, Coverage, Distinctions &amp; awards, Events, Lounge, Watches</td><td>English items in use: Lounge 50, Watches 12, Collaboration 3. Coverage, Distinctions &amp; awards, and Events have no published English items. Terms are duplicated for Polylang, same as the watch taxonomies.</td></tr></tbody></table>
+<ul>
+<li><strong>Type labels are not a clean split.</strong> A kit tagged Lounge, DB28GS Swordfish, is still a watch press kit: images plus EN/FR press release and technical PDF. Confirm on the edit screen what Lounge, Watches, and Collaboration are meant to separate.</li>
+<li><strong>Where the fields live:</strong> Nothing is in the post body, and the public REST <code>acf</code> payload is empty. The gallery and the file repeater are field-group or theme meta that REST is not showing. The edit screen is the source for those fields.</li>
+<li><strong>Rebuild note:</strong> A press kit is a dated asset record: title, date, thumbnail, image set, zip-all behaviour, and a labelled file list that includes French PDFs. It is not a Gutenberg article. The 49 language-less posts should be checked before import. <code>/press-type/collaboration/</code> is a public archive of the type.</li>
+</ul>
+<h3>History</h3>
+<ul>
+<li><strong>What was confirmed:</strong> A custom post type in wp-admin named <strong>History</strong>. It is not in the public REST index and it has no single URL. The theme queries it.</li>
+<li><strong>Where it shows:</strong> The <code>acf/our-story</code> block, headed “Defining moments in our history”. It is on <a href="https://www.debethune.ch/our-vision/">Our Vision</a> and also on the Chores page (<code>/chores/</code>). The French page Notre histoire contains the same block, and that URL is a 404.</li>
+<li><strong>What each entry is:</strong> A date, a title, a short paragraph, and a featured image. The date is a real date: the slide shows the year and the day as <code>22.04</code>, with <code>datetime=&quot;2002-04-22&quot;</code>. The image is the post thumbnail.</li>
+<li><strong>What the English page actually renders:</strong> About 100 slides, and that whole run is printed twice in the page HTML, so the slider markup has 200 slides. Entries alternate English and French for the same day, from 22 April 2002 (“De Bethune Foundation” / “Fondation de De Bethune”) through 2023 (“DBD Season 2”). The block is not filtering to <code>en</code>. A few pairs are uneven: “Nouveau CEO chez De Bethune” (2 January 2011) has no English twin in the list, one “Nouveau balancier” slide has no year, and the French polo entry is spelled “Princely Polo Cub”.</li>
+<li><strong>Rebuild note:</strong> This is a timeline, not page copy. Each moment wants a date, title, text, and image, in one language, with the French copy kept as a translation rather than as the next slide. The double output is theme behaviour to confirm in the browser before treating 200 as the number of records.</li>
+</ul>
+<h3>Rewards</h3>
+<ul>
+<li><strong>What was confirmed:</strong> A custom post type in wp-admin named <strong>Rewards</strong>. It is not in the public REST index and it has no single URL. On the site the block is <code>acf/awards</code>.</li>
+<li><strong>Where it shows:</strong> Our Vision, in a slider above the history timeline. Notre histoire has the same block, and that page is a 404. Unlike History, this slider is not doubled and it does not alternate in French.</li>
+<li><strong>What each entry is:</strong> A year, an organisation, and a prize name. The star is one shared SVG in the template, not an image on the record. The slides have no links.</li>
+<li><strong>The 23 live prizes:</strong></li>
+</ul>
+<table><thead><tr><th>Year</th><th>Organisation</th><th>Prize</th></tr></thead><tbody><tr><td>2024</td><td>GPHG</td><td>Men’s complication Watch Prize</td></tr><tr><td>2024</td><td>TEMPORIS</td><td>Watch of the Year Prize</td></tr><tr><td>2024</td><td>LIFETIME</td><td>Collectible Brand Award</td></tr><tr><td>2022</td><td>REVOLUTION</td><td>Calendar and Moon Phase Award</td></tr><tr><td>2021</td><td>REVOLUTION</td><td>“Best Complication” Prize</td></tr><tr><td>2021</td><td>GPHG</td><td>Tourbillon Watch Prize</td></tr><tr><td>2021</td><td>ROBB REPORT</td><td>“Best of the best” Award</td></tr><tr><td>2021</td><td>CHRONOSCOPE TV</td><td>Best Custom Watch Award</td></tr><tr><td>2019</td><td>THE SIAR</td><td>“Best Sport Watch” Prize</td></tr><tr><td>2018</td><td>GPHG</td><td>“Chronometry” Prize</td></tr><tr><td>2016</td><td>REVOLUTION</td><td>“Best Design” Prize</td></tr><tr><td>2016</td><td>MPP</td><td>“Best Tourbillon Watch” Award</td></tr><tr><td>2015</td><td>ROBB REPORT</td><td>“Best Chronograph” Prize</td></tr><tr><td>2014</td><td>MPP</td><td>“Best Chronograph Watch” Prize</td></tr><tr><td>2014</td><td>SPIRAL MAGAZINE</td><td>“Best Design &amp; Concept Watch” Prize</td></tr><tr><td>2014</td><td>GPHG</td><td>“Chronograph Prize”</td></tr><tr><td>2014</td><td>THE SIAR</td><td>“Reloj Cronografo” Prize</td></tr><tr><td>2013</td><td>SALÓN INTERNACIONAL ALTA RELOJERÍA</td><td>“Marca en Ascensco” Prize</td></tr><tr><td>2013</td><td>ROBB REPORT</td><td>“Best of the Best” Award</td></tr><tr><td>2011</td><td>GPHG</td><td>“Aiguille d’Or” and “Best Timepiece of the Year”</td></tr><tr><td>2009</td><td>ROBB REPORT</td><td>“Best of the Best” Prize</td></tr><tr><td>2006</td><td>REVOLUTION</td><td>“Best Men’s Watch” Prize</td></tr><tr><td>2005</td><td>ROBB REPORT</td><td>“Best of the Best” Award</td></tr></tbody></table>
+<ul>
+<li><strong>Rebuild note:</strong> Three fields per prize: year, organisation, name. Confirm on an edit screen whether a logo or a URL exists and is simply not rendered. The list on Our Vision is the catalog to carry.</li>
+</ul>
+<h3>Dynamic Content</h3>
+<ul>
+<li><strong>What was confirmed:</strong> A custom post type, REST slug <code>dynamic-content</code>. There are 22 published English records. It is a library of reusable snippets, not a set of pages. ACF did not supply this post type. ACF is how a page points at a record.</li>
+<li><strong>How a page uses one:</strong> The theme registers an ACF block, <code>acf/dynamic-content</code> (<code>themes/debethune/dist/blocks/dynamic-content/</code>). In the editor you insert that block and choose one Dynamic Content record. The block stores that post’s ID (<code>data-cpt_id</code>). The same record could be placed on more than one page. On the live site each of the 22 is used once. The record itself is ordinary post data: title, featured image, and Gutenberg body. Its public <code>acf</code> payload is empty, so the copy is not stored in an ACF field group.</li>
+<li><strong>What the page shows before a click:</strong> The record’s title and featured image, as a panel inside the page’s columns. The body is not in the first HTML. The panel’s content div is empty, and a button (<code>js-trigger-content</code>) asks the theme for the body over admin-ajax, action <code>dynamic_content_action</code>, passing the post ID. The copy then opens in a popup.</li>
+<li><strong>What the record contains:</strong> A title, a featured image, and a short Gutenberg body: a heading, paragraphs, and often a label line such as “De Bethune Innovation (2005)”. No ACF fields are exposed on the public REST response. A direct URL such as <code>/dynamic-content/the-triple-shock-absorbing-system/</code> redirects to the homepage, so these are not articles.</li>
+<li><strong>Where the 22 are used:</strong></li>
+</ul>
+<p>Technical Innovations, nine panels: The Balance Wheel &amp; Hairspring, The Escapement &amp; Silicon Wheel, High-frequency tourbillon, The spherical moon Phase, Triple Pare-Chute Shock-Absorbing System, The Floating Lugs, Jumping Seconds, Absolute Clutch, Oscillating Weight &amp; Shock-Absorbing System.</p>
+<p>Aesthetic Philosophy, six panels: De Bethune Blue, Mirror Polishing, Black Zirconium, The Deltoid Shape, The Art of Chromatic Oxidation, Côtes De Bethune.</p>
+<p>Maestri’Art, seven panels: DW5 Tigre &amp; Dragon, Cempasúchil II, DW5 Empreinte, DW5 Cempasúchil, DW5 Armilia, Maestri’Art II, Maestri’Art I.</p>
+<ul>
+<li><strong>Rebuild note:</strong> Each snippet is a titled image plus a short rich-text body, and a page is a chosen list of those snippets. The popup behaviour is theme code. The text is ordinary block content and can move as structured copy.</li>
+</ul>
+<h2>Plugins</h2>
+<p>The Plugins screen lists 23 plugins. Every one is active. Five have an update waiting: Polylang Pro 3.9.3, Post Types Order 2.6.2, Redis Object Cache 3.1.0, WP Rocket 3.24.3, Yoast SEO 29.0. There is no WooCommerce and no page-builder plugin. The cart and account icons in the header are theme markup.</p>
+<table><thead><tr><th>Plugin</th><th>Version</th><th>What it is for</th></tr></thead><tbody><tr><td>ACF Options for Polylang</td><td>2.0.0</td><td>Per-language values on ACF options pages</td></tr><tr><td>Advanced Custom Fields PRO</td><td>6.8.12</td><td>Fields, options pages, and the theme’s ACF blocks</td></tr><tr><td>Axeptio</td><td>2.6.5</td><td>Cookie consent / GDPR banner</td></tr><tr><td>WP Consent API</td><td>2.1.0</td><td>Consent signal other plugins read. Required by Axeptio</td></tr><tr><td>Google Tag Manager</td><td>1.0.4</td><td>Injects the GTM container</td></tr><tr><td>Gravity Forms</td><td>3.2.3.1</td><td>Contact and newsletter forms</td></tr><tr><td>Gravity Forms Mailchimp Add-On</td><td>5.7.2</td><td>Sends a form into Mailchimp</td></tr><tr><td>Gravity Forms reCAPTCHA Add-On</td><td>2.2.3</td><td>The CAPTCHA on the contact form</td></tr><tr><td>Imagify</td><td>2.3.5</td><td>Compresses media and makes WebP / AVIF</td></tr><tr><td>Polylang Pro</td><td>3.9.2</td><td>Languages</td></tr><tr><td>Post Types Order</td><td>2.6.1</td><td>Drag-and-drop order of posts</td></tr><tr><td>Public Post Preview</td><td>3.1.2</td><td>Share a draft before it is published</td></tr><tr><td>Redis Object Cache</td><td>3.0.2</td><td>Persistent object cache</td></tr><tr><td>Relevanssi</td><td>4.28.10</td><td>Site search</td></tr><tr><td>Safe Redirect Manager</td><td>2.3.0</td><td>HTTP redirects</td></tr><tr><td>Safe SVG</td><td>2.5.2</td><td>Allows SVG uploads and sanitizes them</td></tr><tr><td>Simple SMTP</td><td>1.3.4.1</td><td>Outbound mail</td></tr><tr><td>Stream</td><td>4.5.1</td><td>Admin activity log</td></tr><tr><td>WP Migrate</td><td>2.7.12</td><td>Push, pull, and search-replace between environments</td></tr><tr><td>WP Rocket</td><td>3.24.2</td><td>Page cache and front-end performance</td></tr><tr><td>Yoast Duplicate Post</td><td>4.7</td><td>Clone a post, or rewrite and republish</td></tr><tr><td>Yoast SEO</td><td>28.9</td><td>Titles, meta, and the XML sitemaps</td></tr><tr><td>Display Environment Type</td><td>1.6.0</td><td>Shows the environment name in wp-admin</td></tr></tbody></table>
+<h3>Stream</h3>
+<ul>
+<li><strong>Full name:</strong> Stream – Activity Log &amp; Audit Trail</li>
+<li><strong>Author:</strong> XWP</li>
+<li><strong>Slug:</strong> <code>stream</code></li>
+<li><strong>Version:</strong> 4.5.1. Active.</li>
+<li><strong>Role on the site:</strong> Operations. It does not render pages, store brand content, or power the public site.</li>
+<li><strong>What it does:</strong> Records who changed what in wp-admin, and when. The log covers posts, pages, custom post types, media, menus, users, comments, settings, themes, plugins, and core updates. Records can be filtered by user, role, context, action, or IP. It can also send email alerts or webhooks (Slack, IFTTT) for chosen events, and export the log as CSV or JSON.</li>
+<li><strong>Where it lives:</strong> Its own admin screen, <strong>Stream</strong>, plus <strong>Stream → Settings</strong>. Records are stored in custom tables (<code>wp_stream</code>, <code>wp_stream_meta</code>), not in posts.</li>
+<li><strong>Why it matters for this audit:</strong> The log is a record of real editorial and admin behaviour. Recent entries show which post types, plugins, and users are actually in use, which is more reliable than the plugin list alone. Connectors go deeper for some plugins if they are installed (ACF, WooCommerce, Gravity Forms, Yoast SEO, Jetpack, and others).</li>
+<li><strong>Rebuild note:</strong> Nothing on the public site depends on Stream. The historical log is optional to keep. A new stack needs its own audit trail if that accountability still matters. Uninstall does not reliably delete the log tables (data removal has been disabled in recent versions), so the tables can remain in the database after the plugin is removed. Stream has a Gravity Forms connector, so form, entry, and settings changes may already be in this log.</li>
+</ul>
+<h3>Gravity Forms</h3>
+<ul>
+<li><strong>Full name:</strong> Gravity Forms</li>
+<li><strong>Author:</strong> Rocketgenius</li>
+<li><strong>Slug:</strong> <code>gravityforms</code></li>
+<li><strong>Version:</strong> 3.2.3.1. Active. Two add-ons are active with it: Mailchimp 5.7.2 and reCAPTCHA 2.2.3.</li>
+<li><strong>Role on the site:</strong> Lead generation. Commercial plugin (not the WordPress.org directory). Forms are built in wp-admin, embedded in content, and each submission is stored as an entry.</li>
+<li><strong>Where it lives:</strong> <strong>Forms</strong> in wp-admin (form list, entries, settings, add-ons). Entries are custom tables (<code>wp_gf_form</code>, <code>wp_gf_form_meta</code>, <code>wp_gf_entry</code>, <code>wp_gf_entry_meta</code>, <code>wp_gf_entry_notes</code>), not posts. Public pages load the Orbital theme and submit over AJAX.</li>
+<li><strong>Confirmed on the site:</strong> Both forms are on the Contact page (<code>/contact/</code>, WordPress page ID 10). They are not on the homepage, a sample watch URL, the retailers page, or press templates. Other forms may still exist in wp-admin and simply not be embedded on those URLs.</li>
+</ul>
+<p><strong>Form 1</strong> (<code>gform_1</code>, CSS class <code>gform_contact</code>). Button: “Forward my request”. Every field except CAPTCHA is required.</p>
+<table><thead><tr><th>Field</th><th>Type</th></tr></thead><tbody><tr><td>Name</td><td>Text</td></tr><tr><td>Email</td><td>Email</td></tr><tr><td>Country</td><td>Select</td></tr><tr><td>Phone</td><td>Phone, international format</td></tr><tr><td>Subject</td><td>Select. Options: Book an appointment, Sales inquiry, After sales service, Marketing and advertising, Press, Careers and recruitment, General</td></tr><tr><td>Message</td><td>Paragraph</td></tr><tr><td>Consent</td><td>Checkbox, required. “I agree to my personal data being processed in accordance with our privacy policy.”</td></tr><tr><td>CAPTCHA</td><td>reCAPTCHA</td></tr></tbody></table>
+<p><strong>Form 2</strong> (<code>gform_2</code>, CSS class <code>gform_newsletter</code>). Button: “Subscribe”. One required email field. The page copy around it is a newsletter: latest news, new creations, and event invitations.</p>
+<ul>
+<li><strong>Why it matters for this audit:</strong> This is the inbound lead pipeline, not page content. The subject list is the routing key. In <strong>Forms → [form] → Settings → Notifications</strong>, check whether each subject emails a different inbox (sales, press, after-sales, careers). Mail leaves through <strong>Simple SMTP</strong>. The reCAPTCHA add-on is what serves the CAPTCHA on form 1. The Mailchimp add-on is installed, so a feed is the likely path for the newsletter. Confirm which form has that feed under the form’s Mailchimp settings. The privacy policy says contact details are stored in their database and may be used, with permission, for brand, product, and event messages. The newsletter form is that permission path; the contact form’s consent checkbox is the other.</li>
+<li><strong>Rebuild note:</strong> Recreate the fields, the required consent, reCAPTCHA, the per-subject notification routing, and the Mailchimp subscription. Historical entries are personal data. Export them only if the client needs the history, and treat the export as personal data rather than site content.</li>
+</ul>
+<h3>Polylang</h3>
+<ul>
+<li><strong>Full name:</strong> Polylang Pro</li>
+<li><strong>Author:</strong> WP SYNTEX</li>
+<li><strong>Slug:</strong> <code>polylang-pro</code></li>
+<li><strong>Version:</strong> 3.9.2. Active. 3.9.3 is available.</li>
+<li><strong>Role on the site:</strong> Languages. The public site only exposes English.</li>
+<li><strong>What it does:</strong> Assigns each page, post, and (depending on settings) taxonomy and menu a language, and links translations together. The header and footer switchers are its markup. With one published language, visitors only see EN and <code>en-GB</code>.</li>
+<li><strong>Where it lives:</strong> <strong>Languages</strong> in wp-admin, plus a language metabox on each page and post. Translations are separate items, not a second field on the English item.</li>
+<li><strong>Why it matters for this audit:</strong> French content in the admin is almost certainly Polylang translations or items flagged as French. They are not part of the live site. See the content-model note above for what to check before counting French as a locale.</li>
+<li><strong>Rebuild note:</strong> Plan for one public locale, <code>en-GB</code>, unless published French translations turn up. Polylang’s language links, string translations, and per-language menus only need to be recreated if a second locale is actually going live.</li>
+</ul>
+<h3>Advanced Custom Fields</h3>
+<ul>
+<li><strong>Full name:</strong> Advanced Custom Fields PRO</li>
+<li><strong>Author:</strong> WP Engine</li>
+<li><strong>Slug:</strong> <code>advanced-custom-fields-pro</code></li>
+<li><strong>Version:</strong> 6.8.12. Active.</li>
+<li><strong>Role on the site:</strong> Fields, options pages, and blocks. Pro is what provides options pages, repeaters, and the block registration the theme uses. Confirmed by blocks such as <code>acf/lounges-map</code>.</li>
+<li><strong>What it does:</strong> Adds field groups to posts, pages, and custom post types, and can register blocks that editors insert in Gutenberg. Theme blocks registered this way include <code>acf/lounges-map</code>, <code>acf/dynamic-content</code>, <code>acf/our-story</code>, <code>acf/awards</code>, <code>acf/image-slider</code>, and <code>acf/similar-watches</code>. The block is ACF. The post type it reads is not.</li>
+<li><strong>Why it matters for this audit:</strong> Shop Lounge’s map pin (address, latitude, longitude) is almost certainly an ACF field group, separate from the card’s HTML. Watches already expose one ACF field, <code>header_over_image</code>, and two ACF blocks, <code>image-slider</code> and <code>similar-watches</code>. The field groups are the real content model. More fields may exist that the public REST response does not show.</li>
+<li><strong>Rebuild note:</strong> Each field group has to be mapped to structured fields. The blocks are theme code, not content. Options pages are part of that map: <strong>ACF Options for Polylang</strong> (2.0.0, Be API) is active, which only matters if an ACF options page exists. Each language can then hold its own option values. Check <strong>ACF → Options</strong> for global content that is not on a post.</li>
+</ul>
+<h3>The rest of the list</h3>
+<p>These are active. They do not define a content type. They do change how the site runs, and a few of them explain behaviour already seen on the public site.</p>
+<ul>
+<li><strong>Axeptio 2.6.5 and WP Consent API 2.1.0.</strong> The cookie banner. Axeptio cannot run without WP Consent API, which is why that plugin cannot be deactivated on its own. Consent has to be recreated with whatever tag system the new site uses.</li>
+<li><strong>Google Tag Manager 1.0.4.</strong> A single container ID, printed in the page footer from <strong>Settings → General</strong>. Analytics and other tags live in the GTM container, not in more plugins.</li>
+<li><strong>Imagify 2.3.5.</strong> Compresses the media library and generates WebP and AVIF. A migration should take the original files. The derivatives can be regenerated.</li>
+<li><strong>Safe SVG 2.5.2.</strong> SVG uploads are allowed, then sanitized. Icons and logos in the library may be SVG.</li>
+<li><strong>Post Types Order 2.6.1.</strong> Drag-and-drop order, stored as menu order. This is the likely order of the 28 Shop Lounges and of any other list that is not sorted by date. The History timeline is dated, so it may ignore this.</li>
+<li><strong>Relevanssi 4.28.10.</strong> Replaces WordPress search. The header search (“Search for a watch, a reference”) is this index, including custom post types if they were ticked in its settings. The index is rebuilt, not migrated.</li>
+<li><strong>Safe Redirect Manager 2.3.0.</strong> The redirect list. Old watch and press URLs that 404 or land on <code>/historical-catalog/</code> may be rules here. Export the rules before launch. They are content, in the same way the pages are.</li>
+<li><strong>Yoast SEO 28.9.</strong> Free, not Premium. Titles, meta descriptions, and the XML sitemaps already used in this audit. Per-page SEO fields need to come across with each post and page.</li>
+<li><strong>Yoast Duplicate Post 4.7.</strong> Clones a post, and can rewrite and republish. A plausible source of the extra Watch and Press records that share a title with a live one.</li>
+<li><strong>Public Post Preview 3.1.2.</strong> A private link for an unpublished draft. Nothing on the public site depends on it.</li>
+<li><strong>Simple SMTP 1.3.4.1.</strong> How WordPress sends mail, including Gravity Forms notifications. The new site needs its own mail transport. Do not copy the SMTP secret into the audit notes.</li>
+<li><strong>WP Rocket 3.24.2 and Redis Object Cache 3.0.2.</strong> Cache. Rocket’s auto-updates are disabled. Neither holds content. A new host replaces both.</li>
+<li><strong>WP Migrate 2.7.12.</strong> The agency tool for moving the database between environments, including search-replace. It explains how this site is deployed. It is not a feature of the public site.</li>
+<li><strong>Stream 4.5.1</strong> and <strong>Display Environment Type 1.6.0.</strong> Admin-only. Stream is the activity log above. Display Environment Type prints the environment name in wp-admin.</li>
+</ul>
+<h3>If the public site becomes headless</h3>
+<p>WordPress can stay as the editor and the API. The plugins that only print markup, scripts, or redirects into the theme will not run for visitors, because those requests never hit the theme. They do not crash. They just stop covering the public site.</p>
+<p>The new frontend has to take these on:</p>
+<ul>
+<li><strong>Axeptio, WP Consent API, and the Google Tag Manager plugin.</strong> The banner and the container are injected into the WordPress footer. Install the Axeptio SDK and the GTM snippet in the frontend, and keep the consent choice in front of the tags. Axeptio is already set to emit GTM events.</li>
+<li><strong>Gravity Forms, including Mailchimp and reCAPTCHA.</strong> The form HTML and the submit script are rendered by the plugin. Entries, notification email, and a Mailchimp feed can stay if the frontend submits to the Gravity Forms API. The fields, consent checkbox, and CAPTCHA have to be rebuilt in the frontend.</li>
+<li><strong>Safe Redirect Manager.</strong> Rules run only when WordPress sees the request. If the new app owns the domain, old watch and press URLs will not redirect until those rules are copied to the host.</li>
+<li><strong>Yoast SEO.</strong> Titles, canonicals, and schema are printed in <code>wp_head</code>. Yoast can also put them on each REST object as <code>yoast_head_json</code>. On this site that field is not present on public pages or watches, so the frontend would not get it until that output is turned on. The XML sitemap is already a separate URL and can be proxied.</li>
+<li><strong>Relevanssi.</strong> It replaces WordPress’s own search, which is what the header search uses. The REST search endpoint does not use that index unless it is wired up. Search has to call Relevanssi on purpose, or move to a new index.</li>
+<li><strong>Public Post Preview.</strong> The preview link opens the WordPress theme. Editors need a preview path on the new frontend.</li>
+<li><strong>WP Rocket.</strong> It caches and rewrites WordPress HTML. It does nothing for a separate frontend.</li>
+<li><strong>ACF blocks and the theme.</strong> The data can still be fetched. The PHP and JS that present it cannot: the lounges map, the press “Download all” zip, the dynamic-content popup, the history timeline, and the awards slider.</li>
+</ul>
+<p>These keep working in wp-admin and on the API: ACF Pro, Polylang Pro, Post Types Order (<code>menu_order</code>), Imagify and Safe SVG (files in the library), Simple SMTP, Stream, Redis, WP Migrate, Yoast Duplicate Post, and Display Environment Type. Imagify’s automatic HTML rewriting will not run, so the frontend has to request the optimised file URLs itself.</p>
+<h2>Open questions</h2>
+<ul>
+<li>Who uses wp-admin day to day (editors, translators, the agency, the client).</li>
+<li>Status of the French items in Polylang: draft or published, and whether Français is an active language. This is leftover content, not a second public site. The live frontend is English only.</li>
+<li>Which blocks a typical Journal post uses. Public pages are core blocks (group, columns, cover, media-and-text, image, buttons, quote, spacer, video).</li>
+<li>Gravity Forms: which form has the Mailchimp feed, and who each contact subject notifies.</li>
+<li>ACF options pages: what global content they hold, and whether the French language has its own values.</li>
+<li>Safe Redirect Manager: export the rules and see which old watch and press URLs they catch.</li>
+<li>Shop Lounge edit screen: which fields are the card HTML, which are the map pin, and whether Post Types Order is what sequences the 28.</li>
+<li>On a Watch edit screen: the full ACF field group, and whether the 178 language-less watches are duplicates from Yoast Duplicate Post. On a Press edit screen: the gallery and file fields, and what the Press type terms are meant to separate. On History and Rewards: whether the edit screen has fields the slider does not show, and why Our Vision prints the timeline twice.</li>
+</ul>
+</body>
+</html>
